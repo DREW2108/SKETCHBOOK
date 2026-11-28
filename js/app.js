@@ -18,9 +18,24 @@ let sketches = [];
 let inspirations = [];
 
 let currentSketchId = null;
+let currentDetailType = null;
 let currentFilter = "all";
 
 let selectedImage = null;
+let lastFocusedElement = null;
+
+const containerUrls = new Map();
+
+const ALLOWED_CATEGORIES = new Set([
+    "portrait",
+    "nature",
+    "animals",
+    "abstract",
+    "other"
+]);
+
+const ALLOWED_THEMES = new Set(["dark", "light", "system"]);
+const ALLOWED_LAYOUTS = new Set(["masonry", "grid"]);
 
 const $ = (selector) => document.querySelector(selector);
 
@@ -49,13 +64,11 @@ document.addEventListener("DOMContentLoaded", async () => {
 
         initializeDate();
 
-        applyTheme(
-            localStorage.getItem("sketchbook-theme") || "dark"
-        );
+        const savedTheme = localStorage.getItem("sketchbook-theme");
+        applyTheme(ALLOWED_THEMES.has(savedTheme) ? savedTheme : "dark");
 
-        applyGalleryLayout(
-            localStorage.getItem("sketchbook-layout") || "masonry"
-        );
+        const savedLayout = localStorage.getItem("sketchbook-layout");
+        applyGalleryLayout(ALLOWED_LAYOUTS.has(savedLayout) ? savedLayout : "masonry");
 
         if (window.lucide) {
             lucide.createIcons();
@@ -245,6 +258,10 @@ async function refreshData() {
         return new Date(b.createdAt) - new Date(a.createdAt);
     });
 
+    inspirations.sort((a, b) => {
+        return new Date(b.createdAt) - new Date(a.createdAt);
+    });
+
     renderHome();
 
     renderGallery();
@@ -294,6 +311,16 @@ function initializeNavigation() {
 
     $("#quick-add").addEventListener("click", () => {
         navigateTo("add");
+    });
+
+    $("#stat-total-btn").addEventListener("click", () => {
+        setGalleryFilter("all");
+        navigateTo("sketches");
+    });
+
+    $("#stat-favorites-btn").addEventListener("click", () => {
+        setGalleryFilter("favorites");
+        navigateTo("sketches");
     });
 
 }
@@ -347,7 +374,11 @@ function initializeDate() {
         }
     );
 
-    $("#sketch-date").value = date.toISOString().split("T")[0];
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, "0");
+    const day = String(date.getDate()).padStart(2, "0");
+
+    $("#sketch-date").value = `${year}-${month}-${day}`;
 
 }
 
@@ -366,24 +397,28 @@ function renderHome() {
 
     const container = $("#home-gallery");
 
+    revokeContainerUrls(container);
     container.innerHTML = "";
 
     const recent = sketches.slice(0, 4);
 
     if (!recent.length) {
 
-        container.innerHTML = emptyState(
-            "No sketches yet",
-            "Your creative journey starts here."
+        container.appendChild(
+            emptyState(
+                "No sketches yet",
+                "Your creative journey starts here."
+            )
         );
 
+        refreshIcons();
         return;
 
     }
 
     recent.forEach(sketch => {
 
-        container.appendChild(createSketchCard(sketch));
+        container.appendChild(createSketchCard(sketch, container));
 
     });
 
@@ -396,7 +431,7 @@ function renderHome() {
    SKETCH CARDS
 ===================================================== */
 
-function createSketchCard(sketch) {
+function createSketchCard(sketch, container) {
 
     const card = document.createElement("article");
 
@@ -406,7 +441,9 @@ function createSketchCard(sketch) {
 
     image.className = "sketch-card-image";
 
-    image.src = URL.createObjectURL(sketch.image);
+    if (sketch.image instanceof Blob) {
+        image.src = createManagedUrl(container, sketch.image);
+    }
 
     image.alt = sketch.title || "Sketch";
 
@@ -432,19 +469,25 @@ function createSketchCard(sketch) {
 
     content.append(category, title, date);
 
-    card.append(image, content);
+    const favorite = document.createElement("button");
 
-    if (sketch.favorite) {
+    favorite.type = "button";
+    favorite.className = sketch.favorite
+        ? "sketch-favorite is-favorite"
+        : "sketch-favorite";
+    favorite.setAttribute(
+        "aria-label",
+        sketch.favorite ? "Remove from favorites" : "Add to favorites"
+    );
+    favorite.setAttribute("aria-pressed", String(Boolean(sketch.favorite)));
+    favorite.innerHTML = '<i data-lucide="heart"></i>';
 
-        const favorite = document.createElement("span");
+    favorite.addEventListener("click", event => {
+        event.stopPropagation();
+        toggleFavoriteById(sketch.id);
+    });
 
-        favorite.className = "sketch-favorite";
-
-        favorite.innerHTML = '<i data-lucide="heart"></i>';
-
-        card.appendChild(favorite);
-
-    }
+    card.append(image, content, favorite);
 
     card.addEventListener("click", () => {
         openDetail(sketch.id);
@@ -459,6 +502,18 @@ function createSketchCard(sketch) {
    GALLERY
 ===================================================== */
 
+function setGalleryFilter(filter) {
+
+    currentFilter = filter;
+
+    $$(".filter-chip").forEach(chip => {
+        chip.classList.toggle("active", chip.dataset.filter === filter);
+    });
+
+    renderGallery();
+
+}
+
 function initializeGallery() {
 
     $("#search-sketches").addEventListener("input", renderGallery);
@@ -469,13 +524,7 @@ function initializeGallery() {
 
         if (!button) return;
 
-        currentFilter = button.dataset.filter;
-
-        $$(".filter-chip").forEach(chip => {
-            chip.classList.toggle("active", chip === button);
-        });
-
-        renderGallery();
+        setGalleryFilter(button.dataset.filter);
 
     });
 
@@ -488,6 +537,7 @@ function renderGallery() {
 
     const search = $("#search-sketches").value.toLowerCase().trim();
 
+    revokeContainerUrls(container);
     container.innerHTML = "";
 
     const filtered = sketches.filter(sketch => {
@@ -498,14 +548,16 @@ function renderGallery() {
 
         const matchesCategory =
             currentFilter === "all" ||
-            sketch.category === currentFilter;
+            (currentFilter === "favorites"
+                ? Boolean(sketch.favorite)
+                : sketch.category === currentFilter);
 
         return matchesSearch && matchesCategory;
 
     });
 
-    $("#gallery-count").textContent =
-        `${filtered.length} sketches`;
+    const countLabel = filtered.length === 1 ? "1 sketch" : `${filtered.length} sketches`;
+    $("#gallery-count").textContent = countLabel;
 
     $("#gallery-layout-label").textContent =
         localStorage.getItem("sketchbook-layout") === "grid"
@@ -514,18 +566,21 @@ function renderGallery() {
 
     if (!filtered.length) {
 
-        container.innerHTML = emptyState(
-            "Nothing found",
-            "Try another search or save a new sketch."
+        container.appendChild(
+            emptyState(
+                "Nothing found",
+                "Try another search or save a new sketch."
+            )
         );
 
+        refreshIcons();
         return;
 
     }
 
     filtered.forEach(sketch => {
 
-        container.appendChild(createSketchCard(sketch));
+        container.appendChild(createSketchCard(sketch, container));
 
     });
 
@@ -537,6 +592,47 @@ function renderGallery() {
 /* =====================================================
    UPLOAD
 ===================================================== */
+
+function handleSketchFile(file) {
+
+    if (!file) return;
+
+    if (!file.type.startsWith("image/")) {
+
+        showToast("Please select an image.");
+
+        $("#sketch-image").value = "";
+
+        return;
+
+    }
+
+    if (file.size > 25 * 1024 * 1024) {
+
+        showToast("Image must be smaller than 25 MB.");
+
+        $("#sketch-image").value = "";
+
+        return;
+
+    }
+
+    selectedImage = file;
+
+    const preview = $("#image-preview");
+
+    setElementObjectUrl(preview, file);
+
+    preview.hidden = false;
+
+    preview.classList.add("visible");
+
+    $("#upload-placeholder").hidden = true;
+
+    $("#remove-preview").classList.add("visible");
+
+}
+
 
 function initializeUpload() {
 
@@ -552,43 +648,59 @@ function initializeUpload() {
 
     });
 
+    area.addEventListener("keydown", event => {
+
+        if (event.target.closest("#remove-preview")) return;
+
+        if (event.key === "Enter" || event.key === " ") {
+
+            event.preventDefault();
+
+            input.click();
+
+        }
+
+    });
+
+    ["dragenter", "dragover"].forEach(eventName => {
+
+        area.addEventListener(eventName, event => {
+
+            event.preventDefault();
+
+            area.classList.add("drag-over");
+
+        });
+
+    });
+
+    ["dragleave", "drop"].forEach(eventName => {
+
+        area.addEventListener(eventName, event => {
+
+            event.preventDefault();
+
+            area.classList.remove("drag-over");
+
+        });
+
+    });
+
+    area.addEventListener("drop", event => {
+
+        const file = event.dataTransfer?.files?.[0];
+
+        if (file) {
+
+            handleSketchFile(file);
+
+        }
+
+    });
+
     input.addEventListener("change", () => {
 
-        const file = input.files[0];
-
-        if (!file) return;
-
-        if (!file.type.startsWith("image/")) {
-
-            showToast("Please select an image.");
-
-            input.value = "";
-
-            return;
-
-        }
-
-        if (file.size > 25 * 1024 * 1024) {
-
-            showToast("Image must be smaller than 25 MB.");
-
-            input.value = "";
-
-            return;
-
-        }
-
-        selectedImage = file;
-
-        const preview = $("#image-preview");
-
-        preview.src = URL.createObjectURL(file);
-
-        preview.hidden = false;
-
-        $("#upload-placeholder").hidden = true;
-
-        $("#remove-preview").classList.add("visible");
+        handleSketchFile(input.files[0]);
 
     });
 
@@ -609,9 +721,13 @@ function resetUpload() {
 
     $("#sketch-image").value = "";
 
-    $("#image-preview").src = "";
+    const preview = $("#image-preview");
 
-    $("#image-preview").hidden = true;
+    setElementObjectUrl(preview, null);
+
+    preview.classList.remove("visible");
+
+    preview.hidden = true;
 
     $("#upload-placeholder").hidden = false;
 
@@ -626,7 +742,9 @@ function resetUpload() {
 
 function initializeSketchForm() {
 
-    $("#sketch-form").addEventListener("submit", async event => {
+    const form = $("#sketch-form");
+
+    form.addEventListener("submit", async event => {
 
         event.preventDefault();
 
@@ -644,9 +762,15 @@ function initializeSketchForm() {
 
             showToast("Enter a title.");
 
+            $("#sketch-title").focus();
+
             return;
 
         }
+
+        const saveButton = form.querySelector(".save-button");
+
+        saveButton.disabled = true;
 
         const sketch = {
 
@@ -670,11 +794,15 @@ function initializeSketchForm() {
 
             await addItem("sketches", sketch);
 
-            $("#sketch-form").reset();
+            form.reset();
 
             resetUpload();
 
             initializeDate();
+
+            $("#search-sketches").value = "";
+
+            setGalleryFilter("all");
 
             await refreshData();
 
@@ -687,6 +815,10 @@ function initializeSketchForm() {
             console.error(error);
 
             showToast("Could not save your sketch.");
+
+        } finally {
+
+            saveButton.disabled = false;
 
         }
 
@@ -713,15 +845,31 @@ function initializeModal() {
 
     $("#detail-favorite").addEventListener("click", toggleFavorite);
 
-    $("#detail-delete").addEventListener("click", deleteCurrentSketch);
+    $("#detail-delete").addEventListener("click", deleteCurrentItem);
 
     document.addEventListener("keydown", event => {
 
-        if (event.key === "Escape") {
+        if (event.key === "Escape" && $("#detail-modal").classList.contains("show")) {
             closeDetail();
         }
 
     });
+
+}
+
+
+function updateDetailFavoriteButton(isFavorite) {
+
+    const button = $("#detail-favorite");
+
+    button.classList.toggle("is-favorite", Boolean(isFavorite));
+
+    button.setAttribute("aria-pressed", String(Boolean(isFavorite)));
+
+    button.setAttribute(
+        "aria-label",
+        isFavorite ? "Remove from favorites" : "Add to favorites"
+    );
 
 }
 
@@ -732,81 +880,219 @@ function openDetail(id) {
 
     if (!sketch) return;
 
+    lastFocusedElement = document.activeElement;
+
     currentSketchId = id;
+    currentDetailType = "sketch";
 
-    $("#detail-image").src = URL.createObjectURL(sketch.image);
+    const detailImage = $("#detail-image");
 
-    $("#detail-title").textContent = sketch.title;
+    if (sketch.image instanceof Blob) {
+        setElementObjectUrl(detailImage, sketch.image);
+    } else {
+        setElementObjectUrl(detailImage, null);
+    }
+
+    detailImage.alt = sketch.title || "Selected sketch";
+
+    $("#detail-title").textContent = sketch.title || "Untitled";
 
     $("#detail-category").textContent = sketch.category || "Other";
 
     $("#detail-date").textContent = formatDate(sketch.date);
 
-    $("#detail-description").textContent =
-        sketch.description || "No description available.";
+    const descriptionEl = $("#detail-description");
 
-    $("#detail-favorite").innerHTML = sketch.favorite
-        ? '<i data-lucide="heart" fill="currentColor"></i>'
-        : '<i data-lucide="heart"></i>';
+    const hasDescription = Boolean(sketch.description && sketch.description.trim());
 
-    $("#detail-modal").classList.add("show");
+    descriptionEl.hidden = false;
+
+    descriptionEl.textContent = hasDescription
+        ? sketch.description
+        : "No description available.";
+
+    descriptionEl.classList.toggle("is-empty", !hasDescription);
+
+    const favoriteBtn = $("#detail-favorite");
+
+    favoriteBtn.hidden = false;
+
+    updateDetailFavoriteButton(sketch.favorite);
+
+    $("#detail-delete").setAttribute("aria-label", "Delete sketch");
+
+    const modal = $("#detail-modal");
+
+    modal.hidden = false;
+
+    modal.classList.add("show");
 
     refreshIcons();
+
+    $("#close-modal").focus();
+
+}
+
+
+function openInspirationDetail(id) {
+
+    const item = inspirations.find(entry => entry.id === id);
+
+    if (!item) return;
+
+    lastFocusedElement = document.activeElement;
+
+    currentSketchId = id;
+    currentDetailType = "inspiration";
+
+    const detailImage = $("#detail-image");
+
+    if (item.image instanceof Blob) {
+        setElementObjectUrl(detailImage, item.image);
+    } else {
+        setElementObjectUrl(detailImage, null);
+    }
+
+    detailImage.alt = "Moodboard inspiration";
+
+    $("#detail-category").textContent = "MOODBOARD";
+
+    $("#detail-title").textContent = "Inspiration";
+
+    $("#detail-date").textContent = formatDate(item.createdAt);
+
+    const descriptionEl = $("#detail-description");
+
+    descriptionEl.hidden = true;
+    descriptionEl.textContent = "";
+
+    $("#detail-favorite").hidden = true;
+
+    $("#detail-delete").setAttribute("aria-label", "Delete inspiration");
+
+    const modal = $("#detail-modal");
+
+    modal.hidden = false;
+
+    modal.classList.add("show");
+
+    refreshIcons();
+
+    $("#close-modal").focus();
 
 }
 
 
 function closeDetail() {
 
-    $("#detail-modal").classList.remove("show");
+    const modal = $("#detail-modal");
 
-    $("#detail-image").src = "";
+    if (!modal.classList.contains("show")) return;
+
+    modal.classList.remove("show");
+
+    modal.hidden = true;
+
+    setElementObjectUrl($("#detail-image"), null);
 
     currentSketchId = null;
+    currentDetailType = null;
+
+    if (lastFocusedElement && typeof lastFocusedElement.focus === "function") {
+        lastFocusedElement.focus();
+    }
+
+    lastFocusedElement = null;
+
+}
+
+
+async function toggleFavoriteById(id) {
+
+    const sketch = sketches.find(item => item.id === id);
+
+    if (!sketch) return;
+
+    sketch.favorite = !sketch.favorite;
+
+    try {
+
+        await updateItem("sketches", sketch);
+
+        await refreshData();
+
+        if (currentDetailType === "sketch" && currentSketchId === id) {
+            updateDetailFavoriteButton(sketch.favorite);
+        }
+
+        showToast(
+            sketch.favorite
+                ? "Added to favorites."
+                : "Removed from favorites."
+        );
+
+    } catch (error) {
+
+        sketch.favorite = !sketch.favorite;
+
+        console.error(error);
+
+        showToast("Could not update favorite.");
+
+    }
 
 }
 
 
 async function toggleFavorite() {
 
-    const sketch = sketches.find(item => item.id === currentSketchId);
+    if (currentDetailType !== "sketch" || !currentSketchId) return;
 
-    if (!sketch) return;
-
-    sketch.favorite = !sketch.favorite;
-
-    await updateItem("sketches", sketch);
-
-    await refreshData();
-
-    openDetail(sketch.id);
-
-    showToast(
-        sketch.favorite
-            ? "Added to favorites."
-            : "Removed from favorites."
-    );
+    await toggleFavoriteById(currentSketchId);
 
 }
 
 
-async function deleteCurrentSketch() {
+async function deleteCurrentItem() {
 
-    if (!currentSketchId) return;
+    if (!currentSketchId || !currentDetailType) return;
+
+    const isInspiration = currentDetailType === "inspiration";
 
     const confirmed = confirm(
-        "Are you sure you want to delete this sketch?"
+        isInspiration
+            ? "Delete this inspiration image?"
+            : "Are you sure you want to delete this sketch?"
     );
 
     if (!confirmed) return;
 
-    await deleteItem("sketches", currentSketchId);
+    try {
 
-    closeDetail();
+        await deleteItem(
+            isInspiration ? "inspirations" : "sketches",
+            currentSketchId
+        );
 
-    await refreshData();
+        closeDetail();
 
-    showToast("Sketch deleted.");
+        await refreshData();
+
+        showToast(
+            isInspiration ? "Inspiration deleted." : "Sketch deleted."
+        );
+
+    } catch (error) {
+
+        console.error(error);
+
+        showToast(
+            isInspiration
+                ? "Could not delete inspiration."
+                : "Could not delete sketch."
+        );
+
+    }
 
 }
 
@@ -882,15 +1168,19 @@ function renderMoodboard() {
 
     const container = $("#moodboard-grid");
 
+    revokeContainerUrls(container);
     container.innerHTML = "";
 
     if (!inspirations.length) {
 
-        container.innerHTML = emptyState(
-            "Your moodboard is empty",
-            "Add images that inspire your creativity."
+        container.appendChild(
+            emptyState(
+                "Your moodboard is empty",
+                "Add images that inspire your creativity."
+            )
         );
 
+        refreshIcons();
         return;
 
     }
@@ -903,13 +1193,21 @@ function renderMoodboard() {
 
         const image = document.createElement("img");
 
-        image.src = URL.createObjectURL(item.image);
+        if (item.image instanceof Blob) {
+            image.src = createManagedUrl(container, item.image);
+        }
 
         image.alt = "Inspiration";
 
         image.loading = "lazy";
 
+        image.addEventListener("click", () => {
+            openInspirationDetail(item.id);
+        });
+
         const remove = document.createElement("button");
+
+        remove.type = "button";
 
         remove.className = "inspiration-delete";
 
@@ -917,7 +1215,9 @@ function renderMoodboard() {
 
         remove.innerHTML = '<i data-lucide="x"></i>';
 
-        remove.addEventListener("click", async () => {
+        remove.addEventListener("click", async event => {
+
+            event.stopPropagation();
 
             const confirmed = confirm(
                 "Delete this inspiration image?"
@@ -925,11 +1225,21 @@ function renderMoodboard() {
 
             if (!confirmed) return;
 
-            await deleteItem("inspirations", item.id);
+            try {
 
-            await refreshData();
+                await deleteItem("inspirations", item.id);
 
-            showToast("Inspiration deleted.");
+                await refreshData();
+
+                showToast("Inspiration deleted.");
+
+            } catch (error) {
+
+                console.error(error);
+
+                showToast("Could not delete inspiration.");
+
+            }
 
         });
 
@@ -950,11 +1260,11 @@ function renderMoodboard() {
 
 function initializeSettings() {
 
-    const savedTheme =
-        localStorage.getItem("sketchbook-theme") || "dark";
+    const rawTheme = localStorage.getItem("sketchbook-theme");
+    const savedTheme = ALLOWED_THEMES.has(rawTheme) ? rawTheme : "dark";
 
-    const savedLayout =
-        localStorage.getItem("sketchbook-layout") || "masonry";
+    const rawLayout = localStorage.getItem("sketchbook-layout");
+    const savedLayout = ALLOWED_LAYOUTS.has(rawLayout) ? rawLayout : "masonry";
 
     $("#theme-select").value = savedTheme;
 
@@ -1021,7 +1331,7 @@ function applyTheme(theme) {
     if (metaTheme) {
 
         metaTheme.content =
-            activeTheme === "light" ? "#F4F1FA" : "#09090F";
+            activeTheme === "light" ? "#F4F2F8" : "#09090F";
 
     }
 
@@ -1154,11 +1464,14 @@ function formatBytes(bytes) {
 
     if (!bytes || bytes <= 0) return "0 B";
 
-    const units = ["B", "KB", "MB", "GB"];
+    const units = ["B", "KB", "MB", "GB", "TB"];
 
-    const index = Math.floor(
-        Math.log(bytes) / Math.log(1024)
+    const index = Math.min(
+        Math.floor(Math.log(bytes) / Math.log(1024)),
+        units.length - 1
     );
+
+    if (index === 0) return `${bytes} B`;
 
     const value = bytes / Math.pow(1024, index);
 
@@ -1204,18 +1517,45 @@ async function blobToBase64(blob) {
 }
 
 
+function sanitizeImageMimeType(mimeType) {
+
+    if (typeof mimeType !== "string") return "image/png";
+
+    const normalized = mimeType.split(";")[0].trim().toLowerCase();
+
+    if (/^image\/(png|jpe?g|webp|gif|bmp|avif)$/.test(normalized)) {
+        return normalized;
+    }
+
+    return "image/png";
+
+}
+
+
 async function base64ToBlob(base64, mimeType) {
 
-    const response = await fetch(
-        `data:${mimeType};base64,${base64}`
-    );
+    const cleanBase64 = base64.replace(/\s+/g, "");
+    const binary = atob(cleanBase64);
+    const bytes = new Uint8Array(binary.length);
 
-    return response.blob();
+    for (let i = 0; i < binary.length; i++) {
+        bytes[i] = binary.charCodeAt(i);
+    }
+
+    return new Blob([bytes], {
+        type: sanitizeImageMimeType(mimeType)
+    });
 
 }
 
 
 async function exportData() {
+
+    const exportButton = $("#export-data");
+
+    if (exportButton.disabled) return;
+
+    exportButton.disabled = true;
 
     try {
 
@@ -1226,6 +1566,8 @@ async function exportData() {
         const exportedInspirations = [];
 
         for (const sketch of sketches) {
+
+            if (!(sketch.image instanceof Blob)) continue;
 
             exportedSketches.push({
 
@@ -1250,6 +1592,8 @@ async function exportData() {
         }
 
         for (const item of inspirations) {
+
+            if (!(item.image instanceof Blob)) continue;
 
             exportedInspirations.push({
 
@@ -1316,6 +1660,10 @@ async function exportData() {
 
         showToast("Could not export backup.");
 
+    } finally {
+
+        exportButton.disabled = false;
+
     }
 
 }
@@ -1364,7 +1712,8 @@ function validateBackup(data) {
 
         if (
             typeof sketch.title !== "string" ||
-            typeof sketch.image !== "string"
+            typeof sketch.image !== "string" ||
+            !sketch.image.trim()
         ) {
 
             throw new Error("Invalid sketch entry.");
@@ -1375,7 +1724,7 @@ function validateBackup(data) {
 
     for (const item of data.inspirations) {
 
-        if (typeof item.image !== "string") {
+        if (typeof item.image !== "string" || !item.image.trim()) {
 
             throw new Error("Invalid inspiration entry.");
 
@@ -1406,6 +1755,10 @@ async function importData(event) {
 
     }
 
+    const importButton = $("#import-data");
+
+    importButton.disabled = true;
+
     try {
 
         const text = await file.text();
@@ -1428,15 +1781,21 @@ async function importData(event) {
 
         for (const sketch of backup.sketches) {
 
+            const safeCategory = ALLOWED_CATEGORIES.has(sketch.category)
+                ? sketch.category
+                : "other";
+
             restoredSketches.push({
 
-                title: sketch.title,
+                title: sketch.title.trim().slice(0, 100) || "Untitled",
 
-                category: sketch.category || "other",
+                category: safeCategory,
 
-                date: sketch.date || "",
+                date: typeof sketch.date === "string" ? sketch.date : "",
 
-                description: sketch.description || "",
+                description: typeof sketch.description === "string"
+                    ? sketch.description.trim().slice(0, 1000)
+                    : "",
 
                 favorite: Boolean(sketch.favorite),
 
@@ -1516,6 +1875,10 @@ async function importData(event) {
         console.error("Import error:", error);
 
         showToast(error.message || "Could not import backup.");
+
+    } finally {
+
+        importButton.disabled = false;
 
     }
 
@@ -1617,15 +1980,63 @@ async function clearAllData() {
    UTILITIES
 ===================================================== */
 
+function createManagedUrl(container, blob) {
+
+    const url = URL.createObjectURL(blob);
+
+    if (!containerUrls.has(container)) {
+        containerUrls.set(container, []);
+    }
+
+    containerUrls.get(container).push(url);
+
+    return url;
+
+}
+
+
+function revokeContainerUrls(container) {
+
+    const urls = containerUrls.get(container);
+
+    if (!urls) return;
+
+    urls.forEach(url => URL.revokeObjectURL(url));
+
+    containerUrls.set(container, []);
+
+}
+
+
+function setElementObjectUrl(element, blob) {
+
+    if (element.dataset.objectUrl) {
+        URL.revokeObjectURL(element.dataset.objectUrl);
+        delete element.dataset.objectUrl;
+    }
+
+    if (blob instanceof Blob) {
+        const url = URL.createObjectURL(blob);
+        element.dataset.objectUrl = url;
+        element.src = url;
+    } else {
+        element.removeAttribute("src");
+    }
+
+}
+
+
 function formatDate(value) {
 
     if (!value) return "No date";
 
-    const date = new Date(value + "T00:00:00");
+    const parsed = /^\d{4}-\d{2}-\d{2}$/.test(value)
+        ? new Date(`${value}T00:00:00`)
+        : new Date(value);
 
-    if (Number.isNaN(date.getTime())) return "No date";
+    if (Number.isNaN(parsed.getTime())) return "No date";
 
-    return date.toLocaleDateString(
+    return parsed.toLocaleDateString(
         "en-US",
         {
             month: "short",
@@ -1641,7 +2052,7 @@ function emptyState(title, description) {
 
     const container = document.createElement("div");
 
-    container.className = "empty-state";
+    container.className = "empty-state show";
 
     const icon = document.createElement("div");
 
