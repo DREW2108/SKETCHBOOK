@@ -1,0 +1,567 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="dark">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#09090F">
+    <meta name="description" content="SKETCHBOOK - Tu espacio personal para guardar y organizar dibujos.">
+
+    <title>SKETCHBOOK</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+
+    <link
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Cormorant+Garamond:wght@400;500;600&display=swap"
+        rel="stylesheet">
+
+    <link rel="stylesheet" href="css/style.css">
+
+    <script src="https://unpkg.com/lucide@latest"></script>
+</head>
+
+<body>
+
+    <!-- BACKGROUND -->
+    <div class="app-background">
+        <div class="ambient ambient-one"></div>
+        <div class="ambient ambient-two"></div>
+        <div class="ambient ambient-three"></div>
+    </div>
+
+    <main class="app-container">
+
+        <!-- HEADER -->
+        <header class="top-header">
+            <div class="brand">
+                <div class="brand-icon">
+                    <i data-lucide="moon-star"></i>
+                </div>
+
+                <div>
+                    <h1>SKETCH<span>BOOK</span></h1>
+                    <p>YOUR CREATIVE SPACE</p>
+                </div>
+            </div>
+
+            <button class="icon-button" id="header-add" aria-label="Agregar dibujo">
+                <i data-lucide="plus"></i>
+            </button>
+        </header>
+
+
+        <!-- HOME -->
+        <section class="screen active" id="home-screen">
+
+            <div class="welcome-section">
+                <div>
+                    <span class="eyebrow">YOUR PERSONAL GALLERY</span>
+                    <h2>Your little<br><span class="lavender">universe.</span></h2>
+                </div>
+
+                <div class="date-label" id="current-date"></div>
+            </div>
+
+            <div class="stats-grid">
+
+                <article class="glass-card stat-card">
+                    <div class="stat-top">
+                        <span>Total sketches</span>
+                        <i data-lucide="pencil"></i>
+                    </div>
+
+                    <strong id="home-total">0</strong>
+                    <small>Drawings saved</small>
+                </article>
+
+                <article class="glass-card stat-card">
+                    <div class="stat-top">
+                        <span>Favorites</span>
+                        <i data-lucide="heart"></i>
+                    </div>
+
+                    <strong id="home-favorites">0</strong>
+                    <small>Your favorite pieces</small>
+                </article>
+
+            </div>
+
+            <div class="quick-add glass-card">
+                <div>
+                    <span class="eyebrow">NEW CREATION</span>
+                    <h3>Save a new sketch</h3>
+                    <p>Every drawing deserves a place.</p>
+                </div>
+
+                <button class="add-button" id="quick-add" aria-label="Crear dibujo">
+                    <i data-lucide="plus"></i>
+                </button>
+            </div>
+
+            <div class="section-heading">
+                <div>
+                    <span class="eyebrow">YOUR COLLECTION</span>
+                    <h3>Recent sketches</h3>
+                </div>
+
+                <button class="text-button" data-go="sketches">
+                    See all <i data-lucide="arrow-right"></i>
+                </button>
+            </div>
+
+            <div class="masonry-grid" id="home-gallery"></div>
+
+        </section>
+
+
+        <!-- SKETCHES -->
+        <section class="screen" id="sketches-screen">
+
+            <div class="page-heading">
+                <span class="eyebrow">YOUR CREATIVE ARCHIVE</span>
+                <h2>My <span class="lavender">sketches.</span></h2>
+                <p class="muted-text">All your drawings, in one place.</p>
+            </div>
+
+            <div class="search-container glass-card">
+                <i data-lucide="search"></i>
+                <input type="search" id="search-sketches" placeholder="Search your sketches..." autocomplete="off">
+            </div>
+
+            <div class="filter-row" id="category-filters">
+                <button class="filter-chip active" data-filter="all">All</button>
+                <button class="filter-chip" data-filter="portrait">Portrait</button>
+                <button class="filter-chip" data-filter="nature">Nature</button>
+                <button class="filter-chip" data-filter="animals">Animals</button>
+                <button class="filter-chip" data-filter="abstract">Abstract</button>
+                <button class="filter-chip" data-filter="other">Other</button>
+            </div>
+
+            <div class="gallery-information">
+                <span id="gallery-count">0 sketches</span>
+                <span id="gallery-layout-label">Masonry</span>
+            </div>
+
+            <div class="masonry-grid" id="sketch-gallery"></div>
+
+        </section>
+
+
+        <!-- ADD -->
+        <section class="screen" id="add-screen">
+
+            <div class="page-heading">
+                <span class="eyebrow">PRESERVE YOUR ART</span>
+                <h2>New <span class="lavender">sketch.</span></h2>
+                <p class="muted-text">Save a drawing and keep its story.</p>
+            </div>
+
+            <form id="sketch-form">
+
+                <div class="upload-area glass-card" id="upload-area">
+
+                    <input type="file" id="sketch-image" accept="image/*" hidden required>
+
+                    <div id="upload-placeholder">
+                        <i data-lucide="image-plus"></i>
+                        <h3>Upload your artwork</h3>
+                        <p>Tap here to select an image</p>
+                        <small>JPG, PNG, WEBP</small>
+                    </div>
+
+                    <img id="image-preview" alt="Preview of your sketch" hidden>
+
+                    <button type="button" class="remove-preview" id="remove-preview" aria-label="Remove image">
+                        <i data-lucide="x"></i>
+                    </button>
+
+                </div>
+
+                <div class="form-group">
+                    <label for="sketch-title">Title</label>
+                    <input type="text" id="sketch-title" placeholder="Give your drawing a name..." maxlength="100"
+                        required>
+                </div>
+
+                <div class="form-group">
+                    <label for="sketch-category">Category</label>
+
+                    <select id="sketch-category" required>
+                        <option value="other">Other</option>
+                        <option value="portrait">Portrait</option>
+                        <option value="nature">Nature</option>
+                        <option value="animals">Animals</option>
+                        <option value="abstract">Abstract</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label for="sketch-date">Creation date</label>
+                    <input type="date" id="sketch-date" required>
+                </div>
+
+                <div class="form-group">
+                    <label for="sketch-description">Description</label>
+                    <textarea id="sketch-description" placeholder="Write something about this drawing..."
+                        maxlength="1000"></textarea>
+                </div>
+
+                <label class="favorite-option glass-card">
+                    <div>
+                        <i data-lucide="heart"></i>
+                        <span>Add to favorites</span>
+                    </div>
+
+                    <input type="checkbox" id="sketch-favorite">
+                    <span class="custom-checkbox"></span>
+                </label>
+
+                <button type="submit" class="primary-button save-button">
+                    <i data-lucide="save"></i>
+                    Save sketch
+                </button>
+
+            </form>
+
+        </section>
+
+
+        <!-- MOODBOARD -->
+        <section class="screen" id="moodboard-screen">
+
+            <div class="page-heading">
+                <span class="eyebrow">VISUAL INSPIRATION</span>
+                <h2>Mood<span class="lavender">board.</span></h2>
+                <p class="muted-text">A place for ideas, references and inspiration.</p>
+            </div>
+
+            <div class="moodboard-intro glass-card">
+                <i data-lucide="sparkles"></i>
+
+                <div>
+                    <h3>Collect inspiration</h3>
+                    <p>Save images that inspire your next creation.</p>
+                </div>
+            </div>
+
+            <button class="primary-button moodboard-add" id="add-inspiration">
+                <i data-lucide="plus"></i>
+                Add inspiration
+            </button>
+
+            <input type="file" id="inspiration-image" accept="image/*" hidden>
+
+            <div class="moodboard-grid" id="moodboard-grid"></div>
+
+        </section>
+
+
+        <!-- SETTINGS -->
+        <section class="screen" id="settings-screen">
+
+            <div class="page-heading">
+                <span class="eyebrow">PERSONALIZE YOUR SPACE</span>
+                <h2>Set<span class="lavender">tings.</span></h2>
+                <p class="muted-text">Make SKETCHBOOK feel like yours.</p>
+            </div>
+
+
+            <!-- APPEARANCE -->
+            <div class="settings-section">
+
+                <span class="settings-label">APPEARANCE</span>
+
+                <div class="settings-card glass-card">
+
+                    <div class="settings-item">
+
+                        <div class="settings-item-icon">
+                            <i data-lucide="palette"></i>
+                        </div>
+
+                        <div class="settings-item-info">
+                            <strong>Theme</strong>
+                            <small>Choose your preferred appearance</small>
+                        </div>
+
+                        <select class="compact-select" id="theme-select">
+                            <option value="dark">Dark</option>
+                            <option value="light">Light</option>
+                            <option value="system">System</option>
+                        </select>
+
+                    </div>
+
+                </div>
+
+            </div>
+
+
+            <!-- GALLERY -->
+            <div class="settings-section">
+
+                <span class="settings-label">GALLERY</span>
+
+                <div class="settings-card glass-card">
+
+                    <div class="settings-item">
+
+                        <div class="settings-item-icon">
+                            <i data-lucide="layout-grid"></i>
+                        </div>
+
+                        <div class="settings-item-info">
+                            <strong>Gallery layout</strong>
+                            <small>Choose how drawings are displayed</small>
+                        </div>
+
+                        <select class="compact-select" id="gallery-layout">
+                            <option value="masonry">Masonry</option>
+                            <option value="grid">Grid</option>
+                        </select>
+
+                    </div>
+
+                </div>
+
+            </div>
+
+
+            <!-- STORAGE -->
+            <div class="settings-section">
+
+                <span class="settings-label">STORAGE</span>
+
+                <div class="settings-card glass-card">
+
+                    <div class="settings-item">
+                        <div class="settings-item-icon">
+                            <i data-lucide="database"></i>
+                        </div>
+
+                        <div class="settings-item-info">
+                            <strong>Local storage</strong>
+                            <small id="storage-info">Calculating storage...</small>
+                        </div>
+                    </div>
+
+                    <div class="storage-progress">
+                        <div id="storage-progress-bar"></div>
+                    </div>
+
+                    <div class="storage-details">
+                        <span id="storage-used">0 MB used by SKETCHBOOK</span>
+                        <span id="storage-quota">Browser quota: calculating...</span>
+                    </div>
+
+                </div>
+
+            </div>
+
+
+            <!-- BACKUP -->
+            <div class="settings-section">
+
+                <span class="settings-label">BACKUP & DATA</span>
+
+                <div class="settings-card glass-card">
+
+                    <button class="settings-item settings-action" id="export-data">
+
+                        <div class="settings-item-icon">
+                            <i data-lucide="download"></i>
+                        </div>
+
+                        <div class="settings-item-info">
+                            <strong>Export backup</strong>
+                            <small>Download your sketches and inspirations</small>
+                        </div>
+
+                        <i data-lucide="chevron-right"></i>
+
+                    </button>
+
+                    <div class="settings-divider"></div>
+
+                    <button class="settings-item settings-action" id="import-data">
+
+                        <div class="settings-item-icon">
+                            <i data-lucide="upload"></i>
+                        </div>
+
+                        <div class="settings-item-info">
+                            <strong>Import backup</strong>
+                            <small>Restore a previous backup</small>
+                        </div>
+
+                        <i data-lucide="chevron-right"></i>
+
+                    </button>
+
+                    <input type="file" id="import-file" accept=".json,application/json" hidden>
+
+                </div>
+
+            </div>
+
+
+            <!-- PRIVACY -->
+            <div class="settings-section">
+
+                <span class="settings-label">PRIVACY</span>
+
+                <div class="settings-card glass-card">
+
+                    <div class="settings-item">
+                        <div class="settings-item-icon">
+                            <i data-lucide="shield-check"></i>
+                        </div>
+
+                        <div class="settings-item-info">
+                            <strong>Local data</strong>
+                            <small>Your artwork is stored in this browser using IndexedDB.</small>
+                        </div>
+                    </div>
+
+                    <div class="settings-divider"></div>
+
+                    <button class="settings-item settings-action danger-setting" id="clear-data">
+
+                        <div class="settings-item-icon">
+                            <i data-lucide="trash-2"></i>
+                        </div>
+
+                        <div class="settings-item-info">
+                            <strong>Delete all data</strong>
+                            <small>Delete all sketches and inspirations</small>
+                        </div>
+
+                        <i data-lucide="chevron-right"></i>
+
+                    </button>
+
+                </div>
+
+            </div>
+
+
+            <!-- ABOUT -->
+            <div class="settings-section">
+
+                <span class="settings-label">ABOUT</span>
+
+                <div class="settings-card glass-card">
+
+                    <div class="settings-item">
+                        <div class="settings-item-icon">
+                            <i data-lucide="moon-star"></i>
+                        </div>
+
+                        <div class="settings-item-info">
+                            <strong>SKETCHBOOK</strong>
+                            <small>Your personal creative space</small>
+                        </div>
+
+                        <span class="version-label">V1.1.0</span>
+                    </div>
+
+                    <div class="settings-divider"></div>
+
+                    <div class="settings-item">
+                        <div class="settings-item-info">
+                            <strong>Your artwork</strong>
+                            <small id="about-artwork-count">0 saved items</small>
+                        </div>
+                    </div>
+
+                </div>
+
+            </div>
+
+            <p class="settings-footer">Made for your creativity.</p>
+
+        </section>
+
+
+    </main>
+
+
+    <!-- BOTTOM NAVIGATION -->
+    <nav class="bottom-navigation">
+
+        <button class="nav-item active" data-screen="home">
+            <i data-lucide="house"></i>
+            <span>Home</span>
+        </button>
+
+        <button class="nav-item" data-screen="sketches">
+            <i data-lucide="images"></i>
+            <span>Sketches</span>
+        </button>
+
+        <button class="nav-item nav-add" data-screen="add">
+            <div class="nav-add-icon">
+                <i data-lucide="plus"></i>
+            </div>
+            <span>Add</span>
+        </button>
+
+        <button class="nav-item" data-screen="moodboard">
+            <i data-lucide="bookmark"></i>
+            <span>Moodboard</span>
+        </button>
+
+        <button class="nav-item" data-screen="settings">
+            <i data-lucide="settings-2"></i>
+            <span>Settings</span>
+        </button>
+
+    </nav>
+
+
+    <!-- DETAIL MODAL -->
+    <div class="modal-overlay" id="detail-modal">
+
+        <div class="detail-modal glass-card">
+
+            <button class="icon-button modal-close" id="close-modal">
+                <i data-lucide="x"></i>
+            </button>
+
+            <img id="detail-image" alt="Selected sketch">
+
+            <div class="detail-content">
+                <span class="eyebrow" id="detail-category"></span>
+                <h2 id="detail-title"></h2>
+                <p id="detail-date"></p>
+                <p id="detail-description"></p>
+
+                <div class="detail-actions">
+                    <button class="icon-button" id="detail-favorite" aria-label="Toggle favorite">
+                        <i data-lucide="heart"></i>
+                    </button>
+
+                    <button class="icon-button danger-setting" id="detail-delete" aria-label="Delete sketch">
+                        <i data-lucide="trash-2"></i>
+                    </button>
+                </div>
+            </div>
+
+        </div>
+
+    </div>
+
+
+    <!-- TOAST -->
+    <div id="toast" class="toast">
+        <i data-lucide="check-circle"></i>
+        <span id="toast-message">Done</span>
+    </div>
+
+
+    <script src="js/app.js"></script>
+
+</body>
+
+</html>
