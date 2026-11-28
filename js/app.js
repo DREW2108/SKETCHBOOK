@@ -74,6 +74,8 @@ document.addEventListener("DOMContentLoaded", async () => {
             lucide.createIcons();
         }
 
+        registerOfflineWorker();
+
     } catch (error) {
 
         console.error("SKETCHBOOK initialization error:", error);
@@ -1629,30 +1631,64 @@ async function exportData() {
 
         };
 
-        const blob = new Blob(
-            [JSON.stringify(backup)],
-            { type: "application/json" }
-        );
-
-        const url = URL.createObjectURL(blob);
-
-        const link = document.createElement("a");
-
         const date = new Date().toISOString().slice(0, 10);
 
-        link.href = url;
+        const fileName = `sketchbook-backup-${date}.json`;
 
-        link.download = `sketchbook-backup-${date}.json`;
+        const jsonContent = JSON.stringify(backup);
 
-        document.body.appendChild(link);
+        const isCapacitorNative = Boolean(
+            window.Capacitor &&
+            typeof window.Capacitor.isNativePlatform === "function" &&
+            window.Capacitor.isNativePlatform()
+        );
 
-        link.click();
+        const capPlugins = window.Capacitor && window.Capacitor.Plugins;
 
-        link.remove();
+        if (isCapacitorNative && capPlugins && capPlugins.Filesystem && capPlugins.Share) {
 
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
+            const writeResult = await capPlugins.Filesystem.writeFile({
+                path: fileName,
+                data: jsonContent,
+                directory: "CACHE",
+                encoding: "utf8"
+            });
 
-        showToast("Backup exported successfully.");
+            await capPlugins.Share.share({
+                title: "SKETCHBOOK Backup",
+                text: "Backup of your drawings and inspirations",
+                url: writeResult.uri,
+                dialogTitle: "Save or share SKETCHBOOK backup"
+            });
+
+            showToast("Backup ready to save.");
+
+        } else {
+
+            const blob = new Blob(
+                [jsonContent],
+                { type: "application/json" }
+            );
+
+            const url = URL.createObjectURL(blob);
+
+            const link = document.createElement("a");
+
+            link.href = url;
+
+            link.download = fileName;
+
+            document.body.appendChild(link);
+
+            link.click();
+
+            link.remove();
+
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+            showToast("Backup exported successfully.");
+
+        }
 
     } catch (error) {
 
@@ -2080,6 +2116,35 @@ function refreshIcons() {
     if (window.lucide) {
 
         lucide.createIcons();
+
+    }
+
+}
+
+
+function registerOfflineWorker() {
+
+    const isCapacitorNative = Boolean(
+        window.Capacitor &&
+        typeof window.Capacitor.isNativePlatform === "function" &&
+        window.Capacitor.isNativePlatform()
+    );
+
+    if (isCapacitorNative) return;
+
+    if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
+
+        const register = () => {
+            navigator.serviceWorker.register("./sw.js").catch((error) => {
+                console.warn("Service worker registration skipped:", error);
+            });
+        };
+
+        if (document.readyState === "complete") {
+            register();
+        } else {
+            window.addEventListener("load", register, { once: true });
+        }
 
     }
 

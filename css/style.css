@@ -117,8 +117,7 @@ select:focus-visible {
     max-width: 650px;
     min-height: 100vh;
     margin: auto;
-    padding: 0 20px;
-    padding-bottom: 115px;
+    padding: env(safe-area-inset-top, 0px) 20px calc(115px + env(safe-area-inset-bottom, 0px));
     position: relative;
 }
 

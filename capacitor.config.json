@@ -1,0 +1,9 @@
+{
+  "appId": "com.sketchbook.app",
+  "appName": "SKETCHBOOK",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#09090F",
+    "allowMixedContent": false
+  }
+}
